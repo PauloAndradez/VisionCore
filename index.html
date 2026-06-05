@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A.I. VISION CORE</title>
+
+<script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+
+<style>
+:root {
+    --bg-main: #000000;
+    --panel-bg: #0a0a0a;
+    --border-color: #2a2a2a;
+    --accent: #ffffff;
+    --text-muted: #888888;
+    --danger: #e21833;
+    --success: #ffffff; 
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif; }
+
+body {
+    background-color: var(--bg-main);
+    color: var(--accent);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+header {
+    padding: 20px 40px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-main);
+}
+
+.logo {
+    font-size: 24px;
+    font-weight: 400;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+}
+.logo b { font-weight: 800; }
+
+.main-container {
+    display: grid;
+    grid-template-columns: 1fr 400px;
+    gap: 0;
+    width: 100%;
+    flex-grow: 1;
+}
+
+.panel {
+    background: var(--bg-main);
+    padding: 40px;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border-color);
+}
+
+.panel-title {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 3px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-bottom: 30px;
+}
+
+/* CORREÇÃO APLICADA AQUI: Remoção do aspect-ratio e object-fit para evitar distorção */
+.camera-wrapper {
+    position: relative;
+    width: 100%;
+    background: #050505;
+    border: 1px solid var(--border-color);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+}
+
+/* O vídeo assume sua proporção natural */
+video { 
+    width: 100%; 
+    height: auto; 
+    display: block;
+    transform: scaleX(-1); 
+}
+
+/* O canvas cobre exatamente a área renderizada do vídeo */
+canvas { 
+    position: absolute; 
+    left: 0; 
+    top: 0; 
+    width: 100%; 
+    height: 100%; 
+    pointer-events: none; 
+}
+
+.scan-line {
+    position: absolute;
+    width: 100%;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.3);
+    box-shadow: 0 0 10px rgba(255,255,255,0.2);
+    top: 0; left: 0; opacity: 0; z-index: 5;
+}
+.scan-line.active { opacity: 1; animation: scan 4s linear infinite; }
+@keyframes scan { 0% { top: 0%; } 100% { top: 100%; } }
+
+.flash-effect {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background: white; opacity: 0; pointer-events: none; z-index: 10;
+}
+.flash-effect.active { animation: flash 0.3s ease-out; }
+@keyframes flash { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+.btn {
+    padding: 18px 24px;
+    border: 1px solid var(--accent);
+    background: transparent;
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    width: 100%;
+    text-align: center;
+}
+.btn:hover { background: var(--accent); color: var(--bg-main); }
+.btn.active-danger { border-color: var(--danger); color: var(--danger); }
+.btn.active-danger:hover { background: var(--danger); color: white; }
+.btn:disabled { border-color: var(--border-color); color: var(--text-muted); cursor: not-allowed; }
+.btn:disabled:hover { background: transparent; color: var(--text-muted); }
+
+.btn-container {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-top: 30px;
+}
+
+.status-indicator {
+    padding: 15px; font-size: 12px; font-weight: 600;
+    letter-spacing: 2px; text-transform: uppercase;
+    margin-bottom: 40px; border-left: 3px solid var(--text-muted);
+    color: var(--text-muted);
+}
+.status-indicator.ready { border-left-color: var(--accent); color: var(--accent); }
+.status-indicator.loading { border-left-color: #f59e0b; color: #f59e0b; }
+
+.people-list { flex-grow: 1; overflow-y: auto; }
+.person-item {
+    padding: 15px 0; border-bottom: 1px solid var(--border-color);
+    font-size: 14px; letter-spacing: 1px; display: flex;
+    justify-content: space-between; align-items: center;
+}
+.person-item::after { content: "REGISTRADO"; font-size: 10px; color: var(--text-muted); }
+
+@media(max-width: 1000px) {
+    .main-container { grid-template-columns: 1fr; }
+    .panel { border-right: none; border-bottom: 1px solid var(--border-color); }
+}
+</style>
+</head>
+<body>
+
+<header>
+    <div class="logo"><b>VISION</b> CORE</div>
+    <div style="font-size: 12px; letter-spacing: 2px; color: var(--text-muted);">SISTEMA DE IDENTIFICAÇÃO</div>
+</header>
+
+<div class="main-container">
+    <div class="panel">
+        <div class="panel-title">Feed da Câmera Principal</div>
+        <div class="camera-wrapper">
+            <video id="video" autoplay playsinline muted></video>
+            <canvas id="canvas"></canvas>
+            <div id="scanLine" class="scan-line"></div>
+            <div id="flash" class="flash-effect"></div>
+        </div>
+        
+        <div class="btn-container">
+            <button id="btnToggleCam" class="btn">INICIAR HARDWARE</button>
+            <button id="btnRegister" class="btn" disabled>EXTRAIR BIOMETRIA</button>
+        </div>
+    </div>
+
+    <div class="panel" style="background: var(--panel-bg);">
+        <div class="panel-title">Telemetria de Dados</div>
+        
+        <div id="aiStatus" class="status-indicator">
+            OFFLINE - AGUARDANDO INICIALIZAÇÃO
+        </div>
+
+        <div class="panel-title" style="margin-bottom: 15px;">Identidades Locais</div>
+        <div id="userList" class="people-list">
+            <p style="color: var(--text-muted); font-size: 12px; letter-spacing: 1px; margin-top: 20px;">NENHUM DADO REGISTRADO.</p>
+        </div>
+    </div>
+</div>
+
+<script>
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const btnToggleCam = document.getElementById("btnToggleCam");
+const btnRegister = document.getElementById("btnRegister");
+const flash = document.getElementById("flash");
+const scanLine = document.getElementById("scanLine");
+const aiStatus = document.getElementById("aiStatus");
+const userList = document.getElementById("userList");
+
+let cameraActive = false;
+let modelsLoaded = false;
+let detectionInterval;
+let labeledFaceDescriptors = [];
+let faceMatcher = null;
+
+const MODEL_URL = 'https://raw.githubusercontent.com/vladmandic/face-api/master/model/';
+
+async function loadModels() {
+    aiStatus.className = "status-indicator loading";
+    aiStatus.innerText = "CARREGANDO REDES NEURAIS...";
+    
+    try {
+        await Promise.all([
+            faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+            faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+            faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+        ]);
+        modelsLoaded = true;
+        updateStatus();
+    } catch (error) {
+        aiStatus.className = "status-indicator";
+        aiStatus.innerText = "FALHA CRÍTICA NO CARREGAMENTO";
+        console.error("Erro nos modelos:", error);
+    }
+}
+
+function updateStatus() {
+    if (!modelsLoaded) return;
+    if (cameraActive) {
+        aiStatus.className = "status-indicator ready";
+        aiStatus.innerText = "SISTEMA OPERACIONAL. MONITORANDO.";
+        btnRegister.disabled = false;
+        scanLine.classList.add("active");
+    } else {
+        aiStatus.className = "status-indicator";
+        aiStatus.innerText = "SISTEMA EM STANDBY.";
+        btnRegister.disabled = true;
+        scanLine.classList.remove("active");
+    }
+}
+
+btnToggleCam.addEventListener("click", async () => {
+    if (cameraActive) {
+        clearInterval(detectionInterval);
+        const stream = video.srcObject;
+        if (stream) stream.getTracks().forEach(track => track.stop());
+        video.srcObject = null;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        cameraActive = false;
+        btnToggleCam.innerText = "INICIAR HARDWARE";
+        btnToggleCam.classList.remove("active-danger");
+        updateStatus();
+    } else {
+        btnToggleCam.innerText = "CONECTANDO...";
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+            video.srcObject = stream;
+            
+            await video.play();
+            
+            cameraActive = true;
+            btnToggleCam.innerText = "DESLIGAR HARDWARE";
+            btnToggleCam.classList.add("active-danger");
+            
+            if (!modelsLoaded) await loadModels();
+            updateStatus();
+            
+        } catch (err) {
+            alert("Erro de permissão ou hardware não encontrado.");
+            btnToggleCam.innerText = "INICIAR HARDWARE";
+            console.error(err);
+        }
+    }
+});
+
+// CORREÇÃO APLICADA AQUI: Sincronia perfeita entre vídeo real e canvas
+video.addEventListener("playing", () => {
+    detectionInterval = setInterval(async () => {
+        if (!modelsLoaded || !cameraActive || video.paused) return;
+
+        // Pega o tamanho EXATO que o vídeo está ocupando na sua tela agora
+        const displaySize = { width: video.clientWidth, height: video.clientHeight };
+        
+        // Se a janela mudou de tamanho, ajusta o canvas para acompanhar
+        if (canvas.width !== displaySize.width || canvas.height !== displaySize.height) {
+            faceapi.matchDimensions(canvas, displaySize);
+        }
+
+        const detections = await faceapi.detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
+                                        .withFaceLandmarks()
+                                        .withFaceDescriptors();
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (detections.length > 0) {
+            // Redimensiona as coordenadas da IA para o tamanho exato da sua tela
+            const resizedDetections = faceapi.resizeResults(detections, displaySize);
+
+            resizedDetections.forEach(detection => {
+                const box = detection.detection.box;
+                let text = "DESCONHECIDO";
+                let color = "#e21833"; 
+                let bgColor = color;
+                let textColor = "#ffffff";
+
+                if (faceMatcher) {
+                    const bestMatch = faceMatcher.findBestMatch(detection.descriptor);
+                    if (bestMatch.label !== "unknown") {
+                        text = `${bestMatch.label.toUpperCase()} [${Math.round((1 - bestMatch.distance) * 100)}%]`;
+                        color = "#ffffff"; 
+                        bgColor = "rgba(255, 255, 255, 0.9)";
+                        textColor = "#000000";
+                    }
+                }
+
+                // Inverte X precisamente baseado na largura renderizada
+                const mirroredX = displaySize.width - box.x - box.width;
+
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(mirroredX, box.y, box.width, box.height);
+
+                ctx.fillStyle = bgColor;
+                ctx.fillRect(mirroredX, box.y - 25, box.width, 25);
+                
+                ctx.fillStyle = textColor;
+                ctx.font = "bold 12px 'Inter', sans-serif";
+                ctx.fillText(text, mirroredX + 8, box.y - 8);
+            });
+        }
+    }, 150);
+});
+
+btnRegister.addEventListener("click", async () => {
+    if (!modelsLoaded || !cameraActive) return;
+
+    btnRegister.disabled = true;
+    btnRegister.innerText = "PROCESSANDO...";
+
+    const detection = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+                                   .withFaceLandmarks()
+                                   .withFaceDescriptor();
+
+    if (detection) {
+        flash.classList.remove("active");
+        void flash.offsetWidth; 
+        flash.classList.add("active");
+
+        const nome = prompt("ALVO ADQUIRIDO. INFORME A IDENTIDADE:");
+        
+        if (nome && nome.trim() !== "") {
+            const novoRosto = new faceapi.LabeledFaceDescriptors(nome.trim(), [detection.descriptor]);
+            labeledFaceDescriptors.push(novoRosto);
+            
+            faceMatcher = new faceapi.FaceMatcher(labeledFaceDescriptors, 0.55); 
+            atualizarListaUI();
+        }
+    } else {
+        alert("FALHA. ALINHE O ROSTO AO CENTRO DO SENSOR.");
+    }
+
+    btnRegister.innerText = "EXTRAIR BIOMETRIA";
+    btnRegister.disabled = false;
+});
+
+function atualizarListaUI() {
+    if (labeledFaceDescriptors.length === 0) {
+        userList.innerHTML = '<p style="color: var(--text-muted); font-size: 12px; letter-spacing: 1px; margin-top: 20px;">NENHUM DADO REGISTRADO.</p>';
+        return;
+    }
+
+    userList.innerHTML = "";
+    labeledFaceDescriptors.forEach(pessoa => {
+        const div = document.createElement("div");
+        div.className = "person-item";
+        div.innerText = pessoa.label.toUpperCase();
+        userList.appendChild(div);
+    });
+}
+</script>
+
+</body>
+</html>
